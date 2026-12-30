@@ -6,7 +6,7 @@ on:
       variant:
         description: "KernelSU flavour to build in"
         type: choice
-        default: ksu
+        default: next
         options:
           - ksu    # original tiann/KernelSU v0.9.5
           - next   # KernelSU-Next (legacy branch)
@@ -19,7 +19,46 @@ jobs:
       - name: Checkout build repository
         uses: actions/checkout@v4
 
+      - name: Restore toolchain
+        if: inputs.variant == 'next'
+        uses: actions/cache@v4
+        with:
+          path: q2_build/toolchain
+          key: clang-r450784e
+
+      - name: Restore ccache
+        if: inputs.variant == 'next'
+        uses: actions/cache/restore@v4
+        with:
+          path: q2_build/ccache
+          key: q2-ccache-${{ github.run_id }}
+          restore-keys: q2-ccache-
+
+      - name: Run Quest 2 build with KernelSU-Next
+        if: inputs.variant == 'next'
+        working-directory: q2_build
+        run: |
+          chmod +x kernelsu.sh
+          ./kernelsu.sh
+
+      - name: Save ccache
+        if: always() && inputs.variant == 'next'
+        uses: actions/cache/save@v4
+        with:
+          path: q2_build/ccache
+          key: q2-ccache-${{ github.run_id }}
+
+      - name: Upload Quest 2 KernelSU-Next kernel
+        if: inputs.variant == 'next'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hollywood-kernelsu-next
+          path: q2_build/build/hollywood-kernelsu-next/
+          include-hidden-files: true
+          if-no-files-found: error
+
       - name: Run Quest 2 build with KernelSU
+        if: inputs.variant == 'ksu'
         working-directory: q2_build
         env:
           KERNEL_COMMIT: "5a02b7f302c9c1a3d979283576d3caa7724306a2"
@@ -30,6 +69,7 @@ jobs:
           KSU=1 ./build.sh
 
       - name: Upload Quest 2 KernelSU kernel
+        if: inputs.variant == 'ksu'
         uses: actions/upload-artifact@v4
         with:
           name: quest2-kernelsu-${{ inputs.variant }}-5a02b7f
